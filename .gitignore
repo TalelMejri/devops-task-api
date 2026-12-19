@@ -1,0 +1,28 @@
+# Binaries
+*.exe
+/task-api
+/bin/
+# Test / coverage output
+coverage.out
+*.test
+# Secrets — NEVER commit these
+.env
+*.env
+*.pem
+*.key
+kubeconfig
+# Security scan reports (kept as CI artifacts, not in git)
+zap-report.*
+gosec-report.*
+# LaTeX build files
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.fdb_latexmk
+docs/report/*.fls
+docs/report/*.out
+docs/report/*.synctex.gz
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
