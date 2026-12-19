@@ -338,7 +338,3 @@ Hardening in place: request header timeout (Slowloris), 1 MiB body limit, input 
 | Different task lists between requests in Kubernetes | Tasks are stored in memory, so each replica has its own data. A shared database is needed for real use. |
 | `git push` rejected for `.github/workflows/ci.yml` | The GitHub token needs the `workflow` scope: `gh auth refresh -s workflow`. |
 | Grafana panels empty | Send a few requests and wait one scrape interval (5 s); check http://localhost:9090/targets. |
-
-## Author
-
-**Talel Mejri** — individual DevOps course project.
