@@ -72,6 +72,19 @@ PORT=8090 go run .
 | `OTEL_SERVICE_NAME` | `unknown_service:task-api` | Service name in traces |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | not set | OTLP endpoint for traces, e.g. `http://jaeger:4318` |
 
+### Run with Docker
+
+The image uses a multi-stage build and runs on a distroless base as a non-root user (about 7 MB compressed).
+
+```bash
+docker build -t devops-task-api .
+docker run -d --name task-api -p 8090:8080 devops-task-api
+```
+
+The published image is on [Docker Hub](https://hub.docker.com/r/talelmejri/devops-task-api) with the tags `latest` and `sha-<commit>`.
+
+![Docker Hub](screenshots/dockerhub-image.png)
+
 ### Run with Docker Compose
 
 Starts the API together with the monitoring stack.
@@ -103,6 +116,13 @@ kubectl port-forward -n task-api svc/task-api 8092:80
 curl localhost:8092/health
 ```
 
+| Manifest | Content |
+|---|---|
+| [namespace.yaml](k8s/namespace.yaml) | `task-api` namespace |
+| [configmap.yaml](k8s/configmap.yaml) | Application settings |
+| [deployment.yaml](k8s/deployment.yaml) | 2 replicas, rolling updates, health probes, resource limits, hardened security context |
+| [service.yaml](k8s/service.yaml) | ClusterIP service on port 80 |
+
 Remove the cluster with `kind delete cluster --name devops`.
 
 ## CI/CD pipeline
@@ -127,9 +147,13 @@ Docker Hub credentials are stored as GitHub secrets. Scan reports are attached t
 - **Logs:** structured JSON, one line per request, including a `trace_id`
 - **Traces:** one OpenTelemetry span per request, exported to Jaeger
 
-| Grafana | Jaeger |
+| Grafana dashboard | Jaeger traces |
 |---|---|
 | ![Grafana](screenshots/grafana-dashboard.png) | ![Jaeger](screenshots/jaeger-traces.png) |
+
+Prometheus scrapes the API every 5 seconds:
+
+![Prometheus targets](screenshots/prometheus-targets.png)
 
 ## Security
 
@@ -142,6 +166,8 @@ Docker Hub credentials are stored as GitHub secrets. Scan reports are attached t
 | Running API | OWASP ZAP | 120 passed, 0 warnings, 0 failures |
 
 The container runs as a non-root user on a read-only filesystem with all Linux capabilities dropped.
+
+![OWASP ZAP report](screenshots/zap-dast-report.png)
 
 ## Project structure
 

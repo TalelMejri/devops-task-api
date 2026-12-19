@@ -140,7 +140,7 @@ jobs:
           curl -fsS localhost:8092/metrics | grep 'http_requests_total{'
       - name: OWASP ZAP API scan of the deployed service
         run: |
-          mkdir -p zap && cp docs/openapi.yaml zap/ && chmod -R 777 zap
+          mkdir -p zap && cp openapi.yaml zap/ && chmod -R 777 zap
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
             zap-api-scan.py -t /zap/wrk/openapi.yaml -f openapi -O http://localhost:8092 \
             -r zap-report.html -J zap-report.json -w zap-report.md -I
