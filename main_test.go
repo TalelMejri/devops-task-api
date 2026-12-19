@@ -24,6 +24,13 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestSecurityHeaders(t *testing.T) {
+	rec := do(t, securityHeaders(newRouter(NewStore())), http.MethodGet, "/tasks/404", "")
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" {
+		t.Fatalf("missing security headers: %v", rec.Header())
+	}
+}
+
 func TestTaskLifecycle(t *testing.T) {
 	h := newRouter(NewStore())
 

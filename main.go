@@ -117,13 +117,22 @@ func newRouter(s *Store) *http.ServeMux {
 	return mux
 }
 
+// securityHeaders adds the headers requested by the OWASP ZAP (DAST) scan to every response.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil))) // structured JSON logs
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	defer setupTracing(ctx)()
 	port := cmp.Or(os.Getenv("PORT"), "8080")
-	srv := &http.Server{Addr: ":" + port, Handler: instrument(newRouter(NewStore())), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: ":" + port, Handler: securityHeaders(instrument(newRouter(NewStore()))), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		slog.Info("starting server", "port", port)
 		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
