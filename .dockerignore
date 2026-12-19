@@ -1,0 +1,12 @@
+# Keep the build context small and never send secrets to the Docker daemon
+.git
+.github
+docs
+k8s
+observability
+*.md
+*_test.go
+*.exe
+.env
+*.env
+coverage.out
