@@ -80,3 +80,18 @@ func TestErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMetricsAreRecorded(t *testing.T) {
+	h := instrument(newRouter(NewStore()))
+	do(t, h, http.MethodGet, "/tasks/7", "") // 404 on a templated route
+	rec := do(t, h, http.MethodGet, "/metrics", "")
+	body := rec.Body.String()
+	for _, want := range []string{
+		`http_requests_total{method="GET",route="GET /tasks/{id}",status="404"} 1`,
+		`http_request_duration_seconds_bucket{method="GET",route="GET /tasks/{id}"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics output is missing %q", want)
+		}
+	}
+}
