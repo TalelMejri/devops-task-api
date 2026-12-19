@@ -12,6 +12,9 @@ A small Go REST API for managing tasks, built end to end with DevOps practices: 
 | **Pipeline** | [GitHub Actions runs](https://github.com/TalelMejri/devops-task-api/actions) |
 | **Task board** | [GitHub Project](https://github.com/users/TalelMejri/projects/3) |
 | **API spec** | [docs/openapi.yaml](docs/openapi.yaml) |
+| **Report** | [docs/report/report.pdf](docs/report/report.pdf) (LaTeX source: [report.tex](docs/report/report.tex)) |
+| **Presentation** | [docs/presentation.pptx](docs/presentation.pptx) |
+| **Architecture diagram** | [docs/architecture.png](docs/architecture.png) |
 
 ## Table of contents
 1. [Architecture](#architecture)
@@ -279,7 +282,7 @@ Hardening in place: request header timeout (Slowloris), 1 MiB body limit, input 
 ├── k8s/                    # Kubernetes manifests
 ├── observability/          # Prometheus config, Grafana provisioning and dashboard
 ├── .github/workflows/      # CI/CD pipeline
-└── docs/                   # OpenAPI spec, screenshots, evidence, report
+└── docs/                   # OpenAPI spec, screenshots, evidence, report, presentation
 ```
 
 ## Troubleshooting
