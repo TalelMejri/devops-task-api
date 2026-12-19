@@ -1,9 +1,0 @@
-{"time":"2026-12-19T15:16:33.556327419Z","level":"INFO","msg":"request","method":"GET","path":"/tasks/abc","route":"GET /tasks/{id}","status":400,"duration_ms":0,"trace_id":"48318a78a83a368ef14af9593f65926d"}
-{"time":"2026-12-19T15:16:41.280587401Z","level":"INFO","msg":"request","method":"POST","path":"/tasks","route":"POST /tasks","status":201,"duration_ms":0,"trace_id":"0a0f25b07d0e9205236b0d5010666d3c"}
-{"time":"2026-12-19T15:16:41.323609132Z","level":"INFO","msg":"request","method":"GET","path":"/tasks","route":"GET /tasks","status":200,"duration_ms":0,"trace_id":"b81b88108a501f76e3a3f449a8702e6c"}
-{"time":"2026-12-19T15:16:41.365448489Z","level":"INFO","msg":"request","method":"GET","path":"/tasks/1","route":"GET /tasks/{id}","status":200,"duration_ms":0,"trace_id":"706ced54eb6598a3d2a0b19279119d35"}
-{"time":"2026-12-19T15:16:41.407534201Z","level":"WARN","msg":"request error","method":"GET","path":"/tasks/999","status":404,"error":"task not found","trace_id":"dc1540680ec882e0079d11bfc8f3dd15"}
-{"time":"2026-12-19T15:16:41.407594677Z","level":"INFO","msg":"request","method":"GET","path":"/tasks/999","route":"GET /tasks/{id}","status":404,"duration_ms":0,"trace_id":"dc1540680ec882e0079d11bfc8f3dd15"}
-{"time":"2026-12-19T15:16:41.448653577Z","level":"WARN","msg":"request error","method":"POST","path":"/tasks","status":400,"error":"invalid JSON body","trace_id":"ae801cb11388be27b35e035aeef9924d"}
-{"time":"2026-12-19T15:16:41.448738852Z","level":"INFO","msg":"request","method":"POST","path":"/tasks","route":"POST /tasks","status":400,"duration_ms":0,"trace_id":"ae801cb11388be27b35e035aeef9924d"}
-{"time":"2026-12-19T15:16:41.489738671Z","level":"INFO","msg":"request","method":"DELETE","path":"/tasks/1","route":"DELETE /tasks/{id}","status":204,"duration_ms":0,"trace_id":"c3bf7ffb414b790af1550ae2b2e33f91"}
