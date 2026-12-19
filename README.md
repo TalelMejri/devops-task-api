@@ -33,16 +33,18 @@ For the full stack with Grafana, Prometheus and Jaeger, see [Docker Compose](#do
 0. [Quick start](#quick-start-2-minutes)
 1. [Architecture](#architecture)
 2. [Tech stack](#tech-stack)
-3. [API](#api)
-4. [Run locally (Go)](#run-locally-go)
-5. [Docker](#docker)
-6. [Docker Compose (API + observability stack)](#docker-compose-api--observability-stack)
-7. [Kubernetes (kind)](#kubernetes-kind)
-8. [CI/CD pipeline](#cicd-pipeline)
-9. [Observability](#observability)
-10. [Security](#security)
-11. [Project structure](#project-structure)
-12. [Troubleshooting](#troubleshooting)
+3. [Git workflow](#git-workflow)
+4. [API](#api)
+5. [Run locally (Go)](#run-locally-go)
+6. [Docker](#docker)
+7. [Docker Compose (API + observability stack)](#docker-compose-api--observability-stack)
+8. [Kubernetes (kind)](#kubernetes-kind)
+9. [CI/CD pipeline](#cicd-pipeline)
+10. [Observability](#observability)
+11. [Security](#security)
+12. [Project structure](#project-structure)
+13. [Limitations and next steps](#limitations-and-next-steps)
+14. [Troubleshooting](#troubleshooting)
 
 ## Architecture
 
@@ -80,7 +82,7 @@ flowchart LR
 | Language | Go 1.27 (standard library router) | Single static binary, tiny container, no framework needed |
 | Version control | Git, GitHub Issues, Pull Requests, Projects | One issue and one PR per task |
 | CI/CD | GitHub Actions | Built into GitHub, no server to maintain |
-| Container | Docker (multi-stage, distroless, non-root) | ~16 MB image with no shell |
+| Container | Docker (multi-stage, distroless, non-root) | ~7 MB compressed (~16 MB unpacked), no shell |
 | Registry | Docker Hub | Public image used by Kubernetes |
 | Orchestration | Kubernetes with kind | Local cluster that runs inside Docker |
 | Metrics | Prometheus client + Prometheus + Grafana | Request count and latency histogram |
@@ -89,6 +91,23 @@ flowchart LR
 | SAST | gosec, govulncheck, gitleaks | Code bugs, vulnerable dependencies, leaked secrets |
 | Image scan | Trivy | OS and Go binary vulnerabilities |
 | DAST | OWASP ZAP (API scan) | Attacks the deployed API using the OpenAPI spec |
+
+## Git workflow
+
+Each task of the project followed the same loop:
+
+1. A **GitHub Issue** describes the task, and the issue sits on the [project board](https://github.com/users/TalelMejri/projects/3).
+2. A short-lived **feature branch** per issue (`feat/rest-api`, `feat/docker`, `feat/observability`, `feat/kubernetes`, `feat/cicd-security`, `docs/readme`, `docs/report`).
+3. Commits follow **Conventional Commits** (`feat:`, `fix:`, `ci:`, `docs:`, `chore:`).
+4. A **pull request** uses the [PR template](.github/pull_request_template.md) and contains `Closes #n`, so the issue closes automatically on merge.
+5. The CI pipeline must be green before a PR is merged into `main`. PRs are merged with a merge commit, so the history shows every feature branch.
+
+```bash
+git switch -c feat/my-change
+git add . && git commit -m "feat: describe the change"
+git push -u origin feat/my-change
+gh pr create --fill
+```
 
 ## API
 
@@ -101,7 +120,7 @@ flowchart LR
 | `DELETE` | `/tasks/{id}` | Delete a task | `204` | `400` bad id, `404` |
 | `GET` | `/metrics` | Prometheus metrics | `200` | |
 
-Rules: `title` is required, trimmed, 1 to 200 characters. Request bodies are limited to 1 MiB. Tasks are kept in memory (see [limitations](#troubleshooting)).
+Rules: `title` is required, trimmed, 1 to 200 characters. Request bodies are limited to 1 MiB. Tasks are kept in memory (see [limitations](#limitations-and-next-steps)).
 
 ### Examples
 
@@ -162,7 +181,7 @@ docker stop task-api && docker rm task-api
 docker pull talelmejri/devops-task-api:latest
 ```
 
-Image properties: ~16 MB, static binary, runs as UID 65532 (non-root), no shell or package manager (`docker exec task-api sh` fails by design).
+Image properties: ~7 MB compressed on Docker Hub (~16 MB unpacked), static binary, runs as UID 65532 (non-root), no shell or package manager (`docker exec task-api sh` fails by design).
 
 ## Docker Compose (API + observability stack)
 
@@ -298,6 +317,16 @@ Hardening in place: request header timeout (Slowloris), 1 MiB body limit, input 
 ├── .github/workflows/      # CI/CD pipeline
 └── docs/                   # OpenAPI spec, screenshots, evidence, report, presentation
 ```
+
+## Limitations and next steps
+
+| Limitation | Next step |
+|---|---|
+| Tasks are stored in memory: data is lost on restart and each replica has its own list | Store tasks in PostgreSQL |
+| No authentication on the API | Add API keys or OAuth2 before any real use |
+| Prometheus, Grafana and Jaeger run only in Docker Compose, not in the cluster | Install them in Kubernetes and add alert rules (Alertmanager) |
+| Fixed number of replicas | HorizontalPodAutoscaler based on CPU or request rate |
+| Plain manifests applied with `kubectl` on a local kind cluster | Helm chart, GitOps with Argo CD, a managed cloud cluster |
 
 ## Troubleshooting
 
