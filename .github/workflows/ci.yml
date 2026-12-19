@@ -1,15 +1,26 @@
 name: CI/CD
 
-# Events: run on every pull request and on every push to main.
+# Events: every pull request, every push to main, or a manual run from the Actions tab.
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer run on the same branch cancels the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: talelmejri/devops-task-api
+  CI_TAG: task-api:ci
+
 jobs:
+  # ---------------------------------------------------------------- CI: quality
   test:
     name: Lint & test
     runs-on: ubuntu-latest # GitHub-hosted Linux runner (a fresh VM for every run)
@@ -29,3 +40,148 @@ jobs:
           lines=$(wc -l < main.go)
           echo "main.go has $lines lines"
           test "$lines" -lt 150
+
+  # ---------------------------------------------------------------- SAST
+  sast:
+    name: SAST (gosec, govulncheck, gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload results to the GitHub "Security" tab
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # full history, so gitleaks can scan every commit
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: gosec - security bugs in our Go code
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          gosec -fmt=sarif -out=gosec.sarif -stdout -verbose=text ./...
+      - name: govulncheck - known vulnerabilities in dependencies
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+      - name: gitleaks - secrets committed by mistake
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload gosec results to GitHub code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gosec.sarif
+          category: gosec
+      - name: Keep the SAST report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sast-gosec-report
+          path: gosec.sarif
+
+  # ---------------------------------------------------------------- Build
+  build:
+    name: Build image & scan (Trivy)
+    needs: [test, sast]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the Docker image
+        run: docker build -t "$CI_TAG" .
+      - name: Trivy - vulnerabilities in the image (report only)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 \
+            image --severity HIGH,CRITICAL --exit-code 0 --no-progress "$CI_TAG" | tee trivy-report.txt
+      - name: Save the image for the next jobs
+        run: docker save "$CI_TAG" -o image.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: image.tar
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: trivy-report.txt
+
+  # ---------------------------------------------------------------- CD: deploy + DAST
+  deploy-dast:
+    name: Deploy to Kubernetes (kind) & DAST (OWASP ZAP)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+      - name: Load the image built in the previous job
+        run: docker load -i image.tar
+      - name: Create a kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+      - name: Deploy the manifests with the freshly built image
+        run: |
+          kind load docker-image "$CI_TAG" --name ci
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/
+          kubectl set image deployment/task-api -n task-api task-api="$CI_TAG"
+          kubectl rollout status deployment/task-api -n task-api --timeout=180s
+          kubectl get all -n task-api
+      - name: Expose the service and run smoke tests
+        run: |
+          kubectl port-forward -n task-api svc/task-api 8092:80 > /dev/null 2>&1 &
+          sleep 5
+          curl -fsS localhost:8092/health
+          curl -fsS -X POST localhost:8092/tasks -H 'Content-Type: application/json' -d '{"title":"smoke test"}'
+          curl -fsS localhost:8092/tasks/1
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8092/tasks/999)" = 404
+          curl -fsS localhost:8092/metrics | grep 'http_requests_total{'
+      - name: OWASP ZAP API scan of the deployed service
+        run: |
+          mkdir -p zap && cp docs/openapi.yaml zap/ && chmod -R 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-api-scan.py -t /zap/wrk/openapi.yaml -f openapi -O http://localhost:8092 \
+            -r zap-report.html -J zap-report.json -w zap-report.md -I
+          cat zap/zap-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Collect deployment evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          kubectl get all -n task-api -o wide > evidence/kubectl-get-all.txt
+          kubectl logs -n task-api -l app=task-api --tail=50 --prefix > evidence/pod-logs.jsonl
+          curl -s localhost:8092/metrics | grep -E '^http_' > evidence/metrics.txt || true
+      - name: Keep the DAST report and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dast-zap-report-and-k8s-evidence
+          path: |
+            zap/zap-report.*
+            evidence/
+
+  # ---------------------------------------------------------------- Release
+  publish:
+    name: Publish image to Docker Hub
+    needs: deploy-dast # only images that passed tests, SAST and DAST are published
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+      - run: docker load -i image.tar
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }} # stored as a GitHub secret, never in the code
+      - name: Tag and push (commit SHA + latest)
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          for tag in "sha-$SHORT_SHA" latest; do
+            docker tag "$CI_TAG" "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+          echo "Published $IMAGE:sha-$SHORT_SHA and $IMAGE:latest" >> "$GITHUB_STEP_SUMMARY"
