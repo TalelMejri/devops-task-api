@@ -1,0 +1,125 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.7cm,top=1.5cm,bottom=1.6cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,urlcolor=blue!60!black,linkcolor=black]{hyperref}
+\usepackage{titlesec}
+
+\titleformat{\section}{\normalsize\bfseries\color{blue!50!black}}{\thesection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\newcommand{\code}[1]{\texttt{\small #1}}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries DevOps Project --- devops-task-api}\\[3pt]
+  {\small Talel Mejri \quad$\cdot$\quad Individual project \quad$\cdot$\quad December 2026}\\[2pt]
+  {\small \href{https://github.com/TalelMejri/devops-task-api}{github.com/TalelMejri/devops-task-api}
+  \quad$\cdot$\quad
+  \href{https://hub.docker.com/r/talelmejri/devops-task-api}{hub.docker.com/r/talelmejri/devops-task-api}}
+\end{center}
+
+\section{Overview and architecture}
+The project is a small REST API in Go that manages tasks in memory
+(\code{GET /health}, \code{GET/POST /tasks}, \code{GET/DELETE /tasks/\{id\}}, \code{GET /metrics}).
+The API logic fits in \code{main.go} (148 lines, checked in CI); metrics, request logging and tracing
+are isolated in \code{telemetry.go}. The goal was not the API itself but the full delivery chain around it:
+every change goes through an issue, a feature branch and a pull request, is tested and scanned by a
+pipeline, deployed to Kubernetes, and observed at runtime.
+
+\begin{center}
+  \includegraphics[width=0.93\textwidth]{architecture.png}
+\end{center}
+
+\section{Tools and workflow}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Area} & \textbf{Choice and reason} \\
+\midrule
+Planning \& Git & 7 GitHub Issues on a Project board; one branch and one PR per task (PRs \#8--\#15), conventional commits, \code{Closes \#n} links. \\
+Language & Go 1.27, standard library router: one static binary, no framework, fits in a tiny image. \\
+CI/CD & GitHub Actions, 5 jobs: \emph{test} and \emph{SAST} in parallel $\rightarrow$ \emph{build} (+ Trivy) $\rightarrow$ \emph{deploy to kind + DAST} $\rightarrow$ \emph{publish} (main only). A full run takes about 6 minutes. \\
+Container & Multi-stage Dockerfile: \code{golang:1.27-alpine} builds a static binary, \code{distroless/static} runs it as UID 65532. About 7\,MB compressed, no shell. \\
+Registry & Docker Hub; the pipeline pushes \code{sha-<commit>} and \code{latest} only after every gate passed. The token is a GitHub secret. \\
+\bottomrule
+\end{tabularx}
+
+\section{Observability}
+\begin{itemize}
+  \item \textbf{Metrics}: \code{http\_requests\_total} (Counter, labels method/route/status) and
+  \code{http\_request\_duration\_seconds} (Histogram). Labels use the route pattern
+  (\code{GET /tasks/\{id\}}) instead of the raw path to avoid a time-series explosion.
+  Prometheus scrapes every 5\,s; a Grafana dashboard provisioned as code shows request rate,
+  error ratio and p95 latency (about 5\,ms in our tests).
+  \item \textbf{Logs}: Go \code{log/slog} writes one JSON line per request and a WARN line per client error,
+  both carrying the same \code{trace\_id}, so a log line can be linked to its trace.
+  \item \textbf{Tracing}: OpenTelemetry \code{otelhttp} creates a span per request, continues W3C
+  \code{traceparent} headers and exports to Jaeger over OTLP/HTTP when \code{OTEL\_EXPORTER\_OTLP\_ENDPOINT} is set.
+\end{itemize}
+The local stack (API, Prometheus, Grafana, Jaeger) starts with \code{docker compose up}.
+
+\section{Security}
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+\textbf{Type} & \textbf{Tool} & \textbf{Result} \\
+\midrule
+SAST & gosec & 0 issues (header read timeout, 1\,MiB body limit and error handling were already in place). \\
+SAST (deps) & govulncheck & Found \textbf{GO-2026-7051} (CPU exhaustion in \code{golang.org/x/net} v0.63.0, reachable through the trace exporter). Fixed by upgrading to v0.64.0. \\
+Secrets & gitleaks & No leak in the full git history. \\
+Image & Trivy & 0 HIGH/CRITICAL vulnerabilities (Debian base and Go binary). \\
+DAST & OWASP ZAP & API scan driven by \code{docs/openapi.yaml} against the pods deployed in CI. First run: 2 warnings (missing \code{X-Content-Type-Options} and \code{Cross-Origin-Resource-Policy}); after a security-headers middleware: \textbf{120 pass, 0 warn, 0 fail}. \\
+\bottomrule
+\end{tabularx}
+
+\section{Kubernetes setup}
+A local \textbf{kind} cluster (Kubernetes v1.37, containerd runtime) runs the manifests in \code{k8s/}:
+a \code{Namespace}, a \code{ConfigMap} for environment variables, a \code{Deployment} with 2 replicas and a
+\code{ClusterIP Service} (port 80 $\rightarrow$ 8080). The Deployment uses a rolling update with
+\code{maxUnavailable: 0}, readiness and liveness probes on \code{/health}, CPU/memory requests and limits,
+and a hardened security context (non-root, read-only root filesystem, all capabilities dropped,
+no service-account token). Scaling to 3 replicas, self-healing after deleting a pod, a rolling update and a
+\code{rollout undo} were tested and recorded. The pipeline creates its own kind cluster on every run and
+deploys the image it has just built before scanning it.
+
+\section{Testing and evidence}
+12 unit tests (\code{httptest}, table-driven error cases, metrics and security-header checks) run with the race
+detector on every push (69\,\% statement coverage; the uncovered part is \code{main()}). After deployment, the
+pipeline runs curl smoke tests (create, read, 404, \code{/metrics}) before the ZAP scan. Every run keeps the ZAP,
+Trivy and gosec reports, \code{kubectl get all} output and pod logs as artifacts; a copy is in \code{docs/evidence/}.
+
+\noindent
+\begin{minipage}[t]{0.49\textwidth}\centering
+  \includegraphics[width=\linewidth]{github-actions-pipeline.png}\\[-1pt]
+  {\footnotesize GitHub Actions run on \code{main}: all 5 jobs green.}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}\centering
+  \includegraphics[width=\linewidth]{grafana-dashboard.png}\\[-1pt]
+  {\footnotesize Grafana dashboard fed by Prometheus.}
+\end{minipage}
+
+\section{Lessons learned, limitations and next steps}
+\begin{itemize}
+  \item \textbf{SAST and DAST are complementary}: each found a problem the other could not see
+  (a vulnerable dependency in the code, missing headers at runtime).
+  \item \textbf{Security settings must be verifiable}: pods failed with
+  \code{CreateContainerConfigError} because \code{runAsNonRoot} cannot check a named user; the image now uses a numeric UID.
+  \item \textbf{Configuration belongs in the environment}: port 8080 was taken on the development machine
+  by another service; reading \code{PORT} from the environment solved it without code changes.
+  \item \textbf{Automation needs permissions}: pushing a workflow file requires the \code{workflow} token scope,
+  and credentials stay in GitHub Secrets, never in the repository.
+  \item \textbf{Limitation}: tasks are kept in memory, so each replica has its own data and data is lost on restart.
+  \item \textbf{Next steps}: a shared database (PostgreSQL), Prometheus and Grafana inside the cluster with
+  alerting rules on an SLO, a Horizontal Pod Autoscaler, Helm packaging, GitOps deployment (Argo CD)
+  and a managed cloud cluster.
+\end{itemize}
+
+\end{document}
