@@ -1,0 +1,14 @@
+# Stable virtual IP + DNS name (task-api.task-api.svc) load-balancing to ready pods.
+apiVersion: v1
+kind: Service
+metadata:
+  name: task-api
+  namespace: task-api
+spec:
+  type: ClusterIP
+  selector:
+    app: task-api # route traffic to pods with this label
+  ports:
+    - name: http
+      port: 80 # port of the Service
+      targetPort: http # named container port (8080)

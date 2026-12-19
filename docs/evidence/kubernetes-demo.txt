@@ -1,0 +1,72 @@
+$ kubectl get nodes
+NAME                   STATUS   ROLES           AGE     VERSION
+devops-control-plane   Ready    control-plane   4m22s   v1.37.0
+
+$ kubectl get all -n task-api
+NAME                            READY   STATUS    RESTARTS   AGE
+pod/task-api-54784b5988-gtzgw   1/1     Running   0          37s
+pod/task-api-54784b5988-h7t5z   1/1     Running   0          31s
+
+NAME               TYPE        CLUSTER-IP    EXTERNAL-IP   PORT(S)   AGE
+service/task-api   ClusterIP   10.96.157.4   <none>        80/TCP    3m54s
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/task-api   2/2     2            2           3m54s
+
+NAME                                  DESIRED   CURRENT   READY   AGE
+replicaset.apps/task-api-54784b5988   2         2         2       38s
+replicaset.apps/task-api-fcb5f9d68    0         0         0       3m54s
+
+### 1. SCALING: kubectl scale deployment/task-api --replicas=3
+NAME                        READY   STATUS    RESTARTS   AGE
+task-api-54784b5988-c29j5   1/1     Running   0          6s
+task-api-54784b5988-gtzgw   1/1     Running   0          44s
+task-api-54784b5988-h7t5z   1/1     Running   0          38s
+
+### 2. SELF-HEALING: kubectl delete pod task-api-54784b5988-c29j5
+NAME                        READY   STATUS    RESTARTS   AGE
+task-api-54784b5988-b8dqh   0/1     Running   0          4s
+task-api-54784b5988-gtzgw   1/1     Running   0          48s
+task-api-54784b5988-h7t5z   1/1     Running   0          42s
+-> the ReplicaSet saw 2/3 and immediately created a replacement pod (desired state = 3)
+
+### 3. ROLLING UPDATE: kubectl set image deployment/task-api task-api=talelmejri/devops-task-api:0.1.0
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "task-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "task-api" rollout to finish: 1 old replicas are pending termination...
+deployment "task-api" successfully rolled out
+deployment.apps/task-api 
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+3         <none>
+
+
+### 4. ROLLBACK: kubectl rollout undo deployment/task-api
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "task-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "task-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "task-api" rollout to finish: 1 old replicas are pending termination...
+deployment "task-api" successfully rolled out
+image now: talelmejri/devops-task-api:0.2.0
+
+$ kubectl get pods -n task-api (back to desired 2 replicas)
+NAME                        READY   STATUS        RESTARTS   AGE
+task-api-54784b5988-flhxl   1/1     Running       0          12s
+task-api-54784b5988-s6xw7   1/1     Running       0          18s
+task-api-54784b5988-zzkww   1/1     Terminating   0          6s
+task-api-79c7ffb67-4n6ht    0/1     Completed     0          30s

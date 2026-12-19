@@ -1,0 +1,68 @@
+# Desired state: always run 2 identical pods of the API image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-api
+  namespace: task-api
+  labels:
+    app: task-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: task-api # the Deployment manages pods carrying this label
+  strategy:
+    type: RollingUpdate # replace pods one by one: no downtime
+    rollingUpdate:
+      maxUnavailable: 0 # never go below 2 ready pods during an update
+      maxSurge: 1 # create at most 1 extra pod at a time
+  template:
+    metadata:
+      labels:
+        app: task-api
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false # the app never calls the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532 # numeric UID so the kubelet can verify it is not root (0)
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: task-api
+          image: talelmejri/devops-task-api:0.2.0 # pulled from Docker Hub
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: task-api-config
+          readinessProbe: # "can this pod receive traffic?" -> otherwise removed from the Service
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe: # "is this pod alive?" -> otherwise Kubernetes restarts it
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources: # requests: guaranteed share used by the scheduler; limits: hard cap (cgroups)
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
