@@ -1,0 +1,94 @@
+openapi: 3.0.3
+info:
+  title: Task API
+  version: 0.2.0
+  description: Small in-memory REST API used to practise DevOps (CI/CD, Docker, Kubernetes, observability, security).
+servers:
+  - url: http://localhost:8092
+paths:
+  /health:
+    get:
+      summary: Liveness / readiness check
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+  /tasks:
+    get:
+      summary: List all tasks
+      responses:
+        "200":
+          description: Tasks sorted by id
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Task" }
+    post:
+      summary: Create a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200, example: learn docker }
+                done: { type: boolean, example: false }
+      responses:
+        "201":
+          description: Task created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400": { $ref: "#/components/responses/Error" }
+  /tasks/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1, example: 1 }
+    get:
+      summary: Get one task
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a task
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /metrics:
+    get:
+      summary: Prometheus metrics (text exposition format)
+      responses:
+        "200": { description: Metrics }
+components:
+  schemas:
+    Task:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        title: { type: string, example: learn docker }
+        done: { type: boolean, example: false }
+  responses:
+    Error:
+      description: Client error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, example: task not found }
