@@ -16,7 +16,21 @@ A small Go REST API for managing tasks, built end to end with DevOps practices: 
 | **Presentation** | [docs/presentation.pptx](docs/presentation.pptx) |
 | **Architecture diagram** | [docs/architecture.png](docs/architecture.png) |
 
+## Quick start (2 minutes)
+Needs only Docker. Run the published image and try the API:
+```bash
+docker run -d --name api -p 8090:8080 talelmejri/devops-task-api:latest
+curl localhost:8090/health                     # {"status":"ok"}
+curl -X POST localhost:8090/tasks -H "Content-Type: application/json" -d '{"title":"My first task"}'
+curl localhost:8090/tasks                      # list of tasks
+curl -i localhost:8090/tasks/abc               # 400: id must be a number
+docker logs api                                # one JSON log line per request
+docker stop api && docker rm api
+```
+For the full stack with Grafana, Prometheus and Jaeger, see [Docker Compose](#docker-compose-api--observability-stack). For the Kubernetes deployment, see [Kubernetes (kind)](#kubernetes-kind).
+
 ## Table of contents
+0. [Quick start](#quick-start-2-minutes)
 1. [Architecture](#architecture)
 2. [Tech stack](#tech-stack)
 3. [API](#api)
