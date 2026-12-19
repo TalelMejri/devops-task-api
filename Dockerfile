@@ -15,6 +15,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/task-api /task-api
 ENV PORT=8080
 EXPOSE 8080
-# Run as an unprivileged user, never as root.
-USER nonroot:nonroot
+# Run as an unprivileged user, never as root (65532 = distroless "nonroot";
+# numeric so Kubernetes runAsNonRoot can verify it).
+USER 65532:65532
 ENTRYPOINT ["/task-api"]

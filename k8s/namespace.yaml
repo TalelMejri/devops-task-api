@@ -1,0 +1,5 @@
+# A namespace groups and isolates this application's resources.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: task-api

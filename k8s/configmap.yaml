@@ -1,0 +1,9 @@
+# Non-secret configuration, injected into the pods as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: task-api-config
+  namespace: task-api
+data:
+  PORT: "8080"
+  OTEL_SERVICE_NAME: task-api
