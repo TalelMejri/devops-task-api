@@ -1,0 +1,31 @@
+name: CI/CD
+
+# Events: run on every pull request and on every push to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint & test
+    runs-on: ubuntu-latest # GitHub-hosted Linux runner (a fresh VM for every run)
+    steps:
+      - uses: actions/checkout@v5 # download the repository code
+      - uses: actions/setup-go@v6 # install the Go version written in go.mod
+        with:
+          go-version-file: go.mod
+      - name: Check formatting (gofmt)
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: Static checks (go vet)
+        run: go vet ./...
+      - name: Unit tests with race detector and coverage
+        run: go test ./... -race -coverprofile=coverage.out && go tool cover -func=coverage.out | tail -1
+      - name: Backend size rule (main.go under 150 lines)
+        run: |
+          lines=$(wc -l < main.go)
+          echo "main.go has $lines lines"
+          test "$lines" -lt 150
