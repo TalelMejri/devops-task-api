@@ -1,0 +1,13 @@
+NAME                            READY   STATUS    RESTARTS   AGE   IP           NODE               NOMINATED NODE   READINESS GATES
+pod/task-api-56bb784bbc-f7vw8   1/1     Running   0          66s   10.244.0.8   ci-control-plane   <none>           <none>
+pod/task-api-56bb784bbc-j2l8p   1/1     Running   0          73s   10.244.0.7   ci-control-plane   <none>           <none>
+
+NAME               TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+service/task-api   ClusterIP   10.96.173.139   <none>        80/TCP    73s   app=task-api
+
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES        SELECTOR
+deployment.apps/task-api   2/2     2            2           73s   task-api     task-api:ci   app=task-api
+
+NAME                                  DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                             SELECTOR
+replicaset.apps/task-api-56bb784bbc   2         2         2       73s   task-api     task-api:ci                        app=task-api,pod-template-hash=56bb784bbc
+replicaset.apps/task-api-9d5f9568c    0         0         0       73s   task-api     talelmejri/devops-task-api:0.2.0   app=task-api,pod-template-hash=9d5f9568c
