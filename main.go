@@ -16,6 +16,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Task is the resource exposed by the API.
@@ -42,7 +45,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 // writeError logs the client error as a structured WARN line and returns a JSON error body.
 func writeError(w http.ResponseWriter, r *http.Request, status int, msg string) {
-	slog.WarnContext(r.Context(), "request error", "method", r.Method, "path", r.URL.Path, "status", status, "error", msg)
+	slog.WarnContext(r.Context(), "request error", "method", r.Method, "path", r.URL.Path, "status", status, "error", msg,
+		"trace_id", trace.SpanContextFromContext(r.Context()).TraceID().String())
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
@@ -109,6 +113,7 @@ func newRouter(s *Store) *http.ServeMux {
 	mux.HandleFunc("POST /tasks", s.create)
 	mux.HandleFunc("GET /tasks/{id}", s.item)
 	mux.HandleFunc("DELETE /tasks/{id}", s.item)
+	mux.Handle("GET /metrics", promhttp.Handler())
 	return mux
 }
 
@@ -116,8 +121,9 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil))) // structured JSON logs
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	defer setupTracing(ctx)()
 	port := cmp.Or(os.Getenv("PORT"), "8080")
-	srv := &http.Server{Addr: ":" + port, Handler: newRouter(NewStore()), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Addr: ":" + port, Handler: instrument(newRouter(NewStore())), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		slog.Info("starting server", "port", port)
 		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
